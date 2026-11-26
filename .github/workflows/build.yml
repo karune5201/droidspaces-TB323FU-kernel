@@ -17,9 +17,9 @@ on:
         default: 1750f757fabea014ecc59d327c0c9d3c15ab1e6d
         required: false
       profile:
-        description: "配置档：full=能全开就全开；minimal=只开 droidspaces 必需项（排障用）"
+        description: "配置档：full=能全开就全开；minimal=只开必需项；probe=原厂零改动（kABI 基准）"
         type: choice
-        options: [full, minimal]
+        options: [full, minimal, probe]
         default: full
       expected_release:
         description: "必须等于设备 uname -r"
@@ -34,7 +34,10 @@ env:
   # 与设备 uname 里的 -g<sha>-ab<build> 一致，311 个厂商模块才不会拒载。
   SCMVERSION: -g1750f757fabe-ab13938768
   SRC: ${{ github.workspace }}/src
-  FRAGMENT: ${{ inputs.profile == 'minimal' && 'kernel/droidspaces_minimal_defconfig' || 'kernel/droidspaces_defconfig' }}
+  # probe = 原厂配置、零补丁，用来验证我们的构建环境能否复现厂商/Google 的
+  # 导出符号 CRC；一旦 probe 的 CRC 与原厂模块一致，就说明差异全部来自我们的
+  # config/补丁，而不是工具链。
+  FRAGMENT: ${{ inputs.profile == 'minimal' && 'kernel/droidspaces_minimal_defconfig' || (inputs.profile == 'probe' && 'kernel/empty_defconfig' || 'kernel/droidspaces_defconfig') }}
 
 jobs:
   build:
@@ -112,6 +115,7 @@ jobs:
           grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' Makefile
 
       - name: 打补丁
+        if: inputs.profile != 'probe'
         run: |
           set -euo pipefail
           cd "$SRC/common"

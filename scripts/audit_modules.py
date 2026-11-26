@@ -189,7 +189,7 @@ def main() -> int:
                 vm_release = vm.split()[0] if vm.split() else vm
                 if vm_release != a.vermagic:
                     bad_vermagic.append((rel, vm_release))
-        imports, _ = parse_versions(blob)
+        imports = parse_versions(blob)
         if not imports:
             no_versions += 1
             continue
