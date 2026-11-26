@@ -55,14 +55,6 @@ CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
 CONFIG_NETFILTER_XT_MATCH_RECENT=y
 
 
-# --- 模块签名信任链（关键）---
-# 我们自己编的内核用随机生成的 certs/signing_key.pem 签名，无法验证 Google
-# 预编译的 system_dlkm 模块 → sig_ok=0 → 被当成"未签名厂商模块" →
-# 一旦它 export 受保护符号就 -EACCES（日志: "rfkill: exports protected symbol
-# rfkill_allmc" + "modprobe: ... Permission denied"），system_dlkm 全线加载失败。
-# 关掉这两条限制路径，模块不再区分签名与否，CRC 校验照常生效。
-# CONFIG_MODULE_SIG_PROTECT is not set
-# CONFIG_TRIM_UNUSED_KSYMS is not set
 
 # --- 安全上不使用（会改 struct net / sk_buff 布局）---
 # CONFIG_NF_TABLES is not set
