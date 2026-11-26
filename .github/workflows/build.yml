@@ -211,6 +211,9 @@ jobs:
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/out/dist"
+          # 保留符号 CRC 表，用于和厂商 .ko 的 __versions 段逐项比对
+          while IFS= read -r f; do cp -f "$f" .; done < <(find "$GITHUB_WORKSPACE/out" -name '*.symvers' -type f 2>/dev/null)
+          ls -l *.symvers 2>/dev/null || echo "warning: 没找到 symvers，KMI 审计需另取"
           sha256sum Image droidspaces-TB323FU-anykernel3.zip > SHA256SUMS.txt
           if [ -f boot_droidspaces_TB323FU.img ]; then
             sha256sum boot_droidspaces_TB323FU.img >> SHA256SUMS.txt
@@ -224,6 +227,8 @@ jobs:
             out/dist/Image
             out/dist/kernel_aarch64_dot_config
             out/dist/System.map
+            out/dist/vmlinux.symvers
+            out/dist/kernel_aarch64_Module.symvers
             out/dist/KCONFIG_DIFF.md
             out/dist/droidspaces-TB323FU-anykernel3.zip
             out/dist/boot_droidspaces_TB323FU.img
