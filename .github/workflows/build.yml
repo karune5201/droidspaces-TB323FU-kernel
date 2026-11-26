@@ -86,15 +86,20 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SRC/common"
-          # repo 把上游 remote 命名成 aosp（有时是 origin），两种都试
-          for REM in aosp origin; do
-            git fetch --no-tags "$REM" "$PINNED_COMMIT" 2>/dev/null && break
-          done
-          if ! git cat-file -e "${PINNED_COMMIT}^{commit}" 2>/dev/null; then
-            echo "== pinned commit 不在当前分支历史里，抓全部 heads"
-            for REM in aosp origin; do
-              git fetch --no-tags "$REM" "+refs/heads/*:refs/remotes/$REM/*" 2>/dev/null || true
-            done
+          echo "== remotes:"; git remote -v
+          # repo 把上游 remote 命名成 aosp（有时 origin）
+          REM=$(git remote | grep -x aosp || git remote | head -1)
+          echo "== using remote: $REM"
+          have() { git cat-file -e "${PINNED_COMMIT}^{commit}" 2>/dev/null; }
+          # 三级回退：直接抓该 commit → 抓 android16-6.12 主线 → 抓全部 heads
+          have || git fetch --no-tags "$REM" "$PINNED_COMMIT" 2>/dev/null || true
+          if ! have; then
+            echo "== 直接抓 commit 不可用，抓 android16-6.12 主线"
+            git fetch --no-tags "$REM" "+refs/heads/android16-6.12:refs/remotes/$REM/android16-6.12" 2>/dev/null || true
+          fi
+          if ! have; then
+            echo "== 仍缺，抓全部 heads（慢）"
+            git fetch --no-tags "$REM" "+refs/heads/*:refs/remotes/$REM/*" 2>/dev/null || true
           fi
           git checkout --detach "$PINNED_COMMIT"
           git log -1 --format='%H %ci %s'
