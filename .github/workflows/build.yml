@@ -68,28 +68,52 @@ jobs:
           git config --global user.email "ci@localhost"
           git config --global color.ui false
 
+      - name: 缓存 repo 对象库
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/.repo/project-objects
+            src/.repo/projects
+            src/.repo/manifests
+            src/.repo/manifest.git
+          key: repo-v1-${{ inputs.kmi_branch }}
+          restore-keys: |
+            repo-v1-
+
       - name: repo init / sync
         run: |
           set -euo pipefail
           mkdir -p "$SRC"
           cd "$SRC"
-          # 主分支失败时退回邻近月份；不要用 --depth，否则拿不到历史提交。
-          # 注意：$GITHUB_ENV 只对后续 step 生效，本 step 内必须用普通变量。
+          SYNC="repo sync -c -j$(nproc) --no-tags --force-sync --no-clone-bundle --retry-fetches=5"
           BR_OK=""
           for BR in "$KMI_BRANCH" common-android16-6.12 common-android16-6.12-2025-12; do
             echo "== trying manifest branch: $BR"
-            rm -rf .repo
-            if repo init -u https://android.googlesource.com/kernel/manifest -b "$BR"; then
-              BR_OK="$BR"
-              break
+            # 缓存命中时 .repo 已存在：先尝试原地复用（幂等 init，不删对象库），
+            # 这样 project-objects 里上千个 git 对象全部复用，sync 只补增量。
+            if [ -d .repo ]; then
+              echo "== 复用已缓存的 .repo"
+              if repo init -u https://android.googlesource.com/kernel/manifest -b "$BR" \
+                 && $SYNC; then
+                BR_OK="$BR"; break
+              fi
+              echo "== 复用失败，清空 .repo 重来"
             fi
+            rm -rf .repo
+            if ! repo init -u https://android.googlesource.com/kernel/manifest -b "$BR"; then
+              continue
+            fi
+            if ! $SYNC; then
+              rm -rf .repo
+              continue
+            fi
+            BR_OK="$BR"; break
           done
           if [ -z "$BR_OK" ]; then echo "no usable manifest branch"; exit 1; fi
           echo "REPO_BRANCH=$BR_OK" >> "$GITHUB_ENV"
           df -h "$SRC"
-          repo sync -c -j"$(nproc)" --no-tags --force-sync --no-clone-bundle --retry-fetches=5
+          du -sh "$SRC/.repo" || true
           du -sh "$SRC"
-          df -h "$SRC"
 
       - name: 切到设备同源提交
         run: |
