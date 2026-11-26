@@ -1,0 +1,26 @@
+# v2 档 = 已实机验证可开机的 minimal+cert 之上，补齐三个功能项：
+#   DEVTMPFS        → hardware access mode
+#   IP6_NF_NAT      → --net=nat 容器支持 IPv6
+#   USER_NS         → --allow-sandboxing / 非特权容器
+# 刻意不含 MACVLAN/IPVLAN：它们 select NET_L3_MASTER_DEV，会给 struct net_device
+# 插入 l3mdev_ops 字段，导致 311 个厂商模块 CRC 全变。
+# 配置行后不能跟 # 注释。
+
+CONFIG_NAMESPACES=y
+CONFIG_PID_NS=y
+CONFIG_UTS_NS=y
+CONFIG_IPC_NS=y
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
+
+# --- 本轮新增三项 ---
+CONFIG_DEVTMPFS=y
+# CONFIG_DEVTMPFS_MOUNT is not set
+CONFIG_USER_NS=y
+CONFIG_IP6_NF_NAT=y
+CONFIG_IP6_NF_TARGET_MASQUERADE=y
+
+# --- 内嵌原厂 GKI 模块签名证书 ---
+CONFIG_SYSTEM_TRUSTED_KEYS="certs/stock_gki_signing_cert.pem"
