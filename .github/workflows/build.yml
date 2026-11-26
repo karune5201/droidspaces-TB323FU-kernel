@@ -86,10 +86,15 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SRC/common"
-          git fetch --no-tags origin "$PINNED_COMMIT" 2>/dev/null || true
+          # repo 把上游 remote 命名成 aosp（有时是 origin），两种都试
+          for REM in aosp origin; do
+            git fetch --no-tags "$REM" "$PINNED_COMMIT" 2>/dev/null && break
+          done
           if ! git cat-file -e "${PINNED_COMMIT}^{commit}" 2>/dev/null; then
-            echo "== pinned commit not in shallow branch history, fetching all heads"
-            git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*' || true
+            echo "== pinned commit 不在当前分支历史里，抓全部 heads"
+            for REM in aosp origin; do
+              git fetch --no-tags "$REM" "+refs/heads/*:refs/remotes/$REM/*" 2>/dev/null || true
+            done
           fi
           git checkout --detach "$PINNED_COMMIT"
           git log -1 --format='%H %ci %s'
@@ -138,16 +143,25 @@ jobs:
           set -euo pipefail
           # kleaf 的工作区根是 repo 检出目录（$SRC），//common:... 这个 label
           # 只有在 $SRC 下执行才解析得到；不要在 $SRC/common 里跑。
-          cd "$SRC"
-          ls -d tools/bazel common/tools/bazel 2>/dev/null || true
-          test -x tools/bazel || { echo "tools/bazel 不存在，工作区布局与预期不符"; ls -la; exit 1; }
+          # kleaf 的 workspace 根、包前缀取决于检出布局，两种都兼容：
+          #   $SRC 下有 tools/bazel      -> 根=$SRC，包前缀 //common:
+          #   $SRC/common 下有 tools/bazel -> 根=$SRC/common，包前缀 //
+          if [ -x "$SRC/tools/bazel" ]; then
+            ROOT="$SRC"; PKG="//common:"
+          elif [ -x "$SRC/common/tools/bazel" ]; then
+            ROOT="$SRC/common"; PKG="//"
+          else
+            echo "找不到 tools/bazel，工作区布局与预期不符"; ls -la "$SRC" | head -20; exit 1
+          fi
+          echo "workspace root=$ROOT pkg=$PKG"
+          cd "$ROOT"
           export KOUT="$GITHUB_WORKSPACE/out/bazel"
           export DIST="$GITHUB_WORKSPACE/out/dist"
           mkdir -p "$DIST"
           tools/bazel --output_root="$KOUT" run --config=stamp \
             --jobs="$(nproc)" --make_jobs="$(nproc)" \
-            --defconfig_fragment=//common:arch/arm64/configs/droidspaces_defconfig \
-            //common:kernel_aarch64_dist -- --destdir="$DIST"
+            --defconfig_fragment="${PKG}arch/arm64/configs/droidspaces_defconfig" \
+            "${PKG}kernel_aarch64_dist" -- --destdir="$DIST"
           ls -l "$DIST"
 
       - name: 断言配置与 release 字符串
