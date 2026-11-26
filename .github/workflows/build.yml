@@ -16,6 +16,11 @@ on:
         description: "kernel/common 提交（必须与设备 uname 一致）"
         default: 1750f757fabea014ecc59d327c0c9d3c15ab1e6d
         required: false
+      profile:
+        description: "配置档：full=能全开就全开；minimal=只开 droidspaces 必需项（排障用）"
+        type: choice
+        options: [full, minimal]
+        default: full
       expected_release:
         description: "必须等于设备 uname -r"
         default: 6.12.30-android16-5-g1750f757fabe-ab13938768-4k
@@ -29,6 +34,7 @@ env:
   # 与设备 uname 里的 -g<sha>-ab<build> 一致，311 个厂商模块才不会拒载。
   SCMVERSION: -g1750f757fabe-ab13938768
   SRC: ${{ github.workspace }}/src
+  FRAGMENT: ${{ inputs.profile == 'minimal' && 'kernel/droidspaces_minimal_defconfig' || 'kernel/droidspaces_defconfig' }}
 
 jobs:
   build:
@@ -127,7 +133,8 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SRC/common"
-          cp "$GITHUB_WORKSPACE/kernel/droidspaces_defconfig" arch/arm64/configs/droidspaces_defconfig
+          echo "== profile=${{ inputs.profile }} fragment=$FRAGMENT"
+          cp "$GITHUB_WORKSPACE/$FRAGMENT" arch/arm64/configs/droidspaces_defconfig
           python3 - <<'PY'
           import pathlib
           p = pathlib.Path("BUILD.bazel")
@@ -175,7 +182,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/check_config.py" \
             --config "$GITHUB_WORKSPACE/out/dist/kernel_aarch64_dot_config" \
             --image "$GITHUB_WORKSPACE/out/dist/Image" \
-            --fragment "$GITHUB_WORKSPACE/kernel/droidspaces_defconfig" \
+            --fragment "$GITHUB_WORKSPACE/$FRAGMENT" \
             --expect-release "$EXPECTED_RELEASE" \
             --stock-config "$GITHUB_WORKSPACE/stock/kcfg-tb323fu.txt" \
             --report "$GITHUB_WORKSPACE/out/dist/KCONFIG_DIFF.md"
@@ -225,7 +232,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: droidspaces-TB323FU-${{ github.run_number }}
+          name: droidspaces-TB323FU-${{ inputs.profile }}-${{ github.run_number }}
           path: |
             out/dist/Image
             out/dist/kernel_aarch64_dot_config

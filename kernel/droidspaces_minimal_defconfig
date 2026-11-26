@@ -1,0 +1,16 @@
+# 最小可用档（minimal）——只开 droidspaces 判定为 MUST HAVE 的项。
+#
+# 用途：full 档刷进去开不了机时，用这一档做二分排障。
+# 这一档相对原厂 .config 的改动只有 4 个符号 + 3 个补丁，
+# 如果它也不能开机，问题就一定在补丁或打包，而不在"多开了什么"。
+#
+# 注意：配置行后面不能跟 # 注释（否则值会变成 "y   # xxx"）。
+
+CONFIG_NAMESPACES=y
+CONFIG_PID_NS=y
+CONFIG_UTS_NS=y
+CONFIG_IPC_NS=y
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
