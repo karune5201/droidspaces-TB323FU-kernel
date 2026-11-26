@@ -136,7 +136,11 @@ jobs:
       - name: 构建 kernel_aarch64_dist
         run: |
           set -euo pipefail
-          cd "$SRC/common"
+          # kleaf 的工作区根是 repo 检出目录（$SRC），//common:... 这个 label
+          # 只有在 $SRC 下执行才解析得到；不要在 $SRC/common 里跑。
+          cd "$SRC"
+          ls -d tools/bazel common/tools/bazel 2>/dev/null || true
+          test -x tools/bazel || { echo "tools/bazel 不存在，工作区布局与预期不符"; ls -la; exit 1; }
           export KOUT="$GITHUB_WORKSPACE/out/bazel"
           export DIST="$GITHUB_WORKSPACE/out/dist"
           mkdir -p "$DIST"
