@@ -1,0 +1,31 @@
+# v3 档 = v2 + MACVLAN + CGROUP_PIDS（补齐 Droidspaces 最后两项）
+#   DEVTMPFS        → hardware access mode
+#   IP6_NF_NAT      → --net=nat 容器支持 IPv6
+#   USER_NS         → --allow-sandboxing / 非特权容器
+# MACVLAN 安全：drivers/net/Kconfig:166 config MACVLAN 不 select NET_L3_MASTER_DEV；
+# 只有 config IPVLAN_L3S:194 才 select 它（给 struct net_device 插 l3mdev_ops 字段）。
+# 所以 --net=macvlan 可以要，IPvlan 不能要。
+# CGROUP_PIDS 只注册 pids_cgrp_subsys，sched.h 里无对应守卫，不动 task_struct。
+# 配置行后不能跟 # 注释。
+
+CONFIG_NAMESPACES=y
+CONFIG_PID_NS=y
+CONFIG_UTS_NS=y
+CONFIG_IPC_NS=y
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
+
+# --- 本轮新增三项 ---
+CONFIG_DEVTMPFS=y
+# CONFIG_DEVTMPFS_MOUNT is not set
+CONFIG_USER_NS=y
+CONFIG_IP6_NF_NAT=y
+CONFIG_IP6_NF_TARGET_MASQUERADE=y
+CONFIG_MACVLAN=y
+# CONFIG_MACVTAP is not set
+CONFIG_CGROUP_PIDS=y
+
+# --- 内嵌原厂 GKI 模块签名证书 ---
+CONFIG_SYSTEM_TRUSTED_KEYS="certs/stock_gki_signing_cert.pem"
