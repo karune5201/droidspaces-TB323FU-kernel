@@ -19,7 +19,7 @@ on:
       profile:
         description: "配置档：full=能全开就全开；minimal=只开必需项；probe=原厂零改动（kABI 基准）"
         type: choice
-        options: [full, minimal, probe]
+        options: [full, safe, minimal, probe]
         default: full
       expected_release:
         description: "必须等于设备 uname -r"
@@ -37,7 +37,7 @@ env:
   # probe = 原厂配置、零补丁，用来验证我们的构建环境能否复现厂商/Google 的
   # 导出符号 CRC；一旦 probe 的 CRC 与原厂模块一致，就说明差异全部来自我们的
   # config/补丁，而不是工具链。
-  FRAGMENT: ${{ inputs.profile == 'minimal' && 'kernel/droidspaces_minimal_defconfig' || (inputs.profile == 'probe' && 'kernel/empty_defconfig' || 'kernel/droidspaces_defconfig') }}
+  FRAGMENT: ${{ inputs.profile == 'minimal' && 'kernel/droidspaces_minimal_defconfig' || (inputs.profile == 'safe' && 'kernel/droidspaces_safe_defconfig' || (inputs.profile == 'probe' && 'kernel/empty_defconfig' || 'kernel/droidspaces_defconfig')) }}
 
 jobs:
   build:

@@ -1,0 +1,60 @@
+# Droidspaces SAFE profile
+# = minimal 必需项 + 只增加"不改变结构体布局"的选项
+# 依据：full 档开 NF_TABLES 后 struct sk_buff / struct net 变形，
+#       导致 527 个导出符号 CRC 变化、2655 处模块引用不匹配 → 模块拒载 → 重启循环。
+#       本档刻意不含 NF_TABLES / NFT_* / NF_FLOW_TABLE / XT_TARGET_TRACE。
+
+# --- 命名空间与 IPC（droidspaces MUST HAVE） ---
+CONFIG_NAMESPACES=y
+CONFIG_PID_NS=y
+CONFIG_UTS_NS=y
+CONFIG_IPC_NS=y
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
+
+# --- 沙盒（unprivileged docker/podman） ---
+CONFIG_USER_NS=y
+
+# --- /dev（hardware access mode） ---
+CONFIG_DEVTMPFS=y
+# CONFIG_DEVTMPFS_MOUNT is not set
+
+# --- tmpfs 扩展属性 / ACL（apt、podman 存储） ---
+CONFIG_TMPFS_XATTR=y
+CONFIG_TMPFS_POSIX_ACL=y
+
+# --- 容器网络类型 ---
+CONFIG_MACVLAN=y
+CONFIG_IPVLAN=y
+CONFIG_VXLAN=y
+
+# --- IPv6 NAT（--net=nat 的 IPv6 支持） ---
+CONFIG_IP6_NF_NAT=y
+CONFIG_IP6_NF_TARGET_MASQUERADE=y
+
+# --- ipset / xt_set（fail2ban、ufw 规则集） ---
+CONFIG_IP_SET=y
+CONFIG_IP_SET_MAX=256
+CONFIG_IP_SET_BITMAP_IP=y
+CONFIG_IP_SET_BITMAP_IPMAC=y
+CONFIG_IP_SET_BITMAP_PORT=y
+CONFIG_IP_SET_HASH_IP=y
+CONFIG_IP_SET_HASH_MAC=y
+CONFIG_IP_SET_HASH_NET=y
+CONFIG_IP_SET_HASH_NETIFACE=y
+CONFIG_IP_SET_HASH_NETNET=y
+CONFIG_IP_SET_HASH_NETPORT=y
+CONFIG_IP_SET_HASH_NETPORTNET=y
+CONFIG_IP_SET_LIST_SET=y
+CONFIG_NETFILTER_XT_SET=y
+
+# --- 常用 xt 匹配 ---
+CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
+CONFIG_NETFILTER_XT_MATCH_RECENT=y
+
+# --- 安全上不使用（会改 struct net / sk_buff 布局）---
+# CONFIG_NF_TABLES is not set
+# CONFIG_NF_FLOW_TABLE is not set
+# CONFIG_NETFILTER_XT_TARGET_TRACE is not set
