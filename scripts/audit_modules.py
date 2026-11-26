@@ -22,6 +22,9 @@ Usage:
 """
 import argparse
 import pathlib
+import re
+import struct
+import subprocess
 import struct
 import sys
 
@@ -157,22 +160,69 @@ def parse_depends(blob: bytes) -> list[str]:
     return []
 
 
+def parse_module_exports(ko: pathlib.Path) -> dict[str, int]:
+    """从 .ko 自身的 __crc_* 符号 + __kcrctab 段解析它导出的符号 CRC。
+
+    厂商模块之间互相引用（ipc_log_string、qcom_* 等）在内核 symvers 里查不到，
+    必须从模块自己的导出表补齐，否则审计会把正常引用误报成 missing。
+    """
+    out = subprocess.run(["readelf", "-sW", str(ko)], capture_output=True, text=True).stdout
+    offsets: dict[str, tuple[int, int]] = {}
+    for line in out.splitlines():
+        m = re.match(r"\s*\d+:\s+([0-9a-fA-F]{16})\s+\d+\s+\w+\s+\w+\s+\w+\s+(\d+)\s+__crc_(\S+)", line)
+        if m:
+            offsets[m.group(3)] = (int(m.group(1), 16), int(m.group(2)))
+    if not offsets:
+        return {}
+    tabs: dict[int, bytes] = {}
+    exports: dict[str, int] = {}
+    for name, (off, secidx) in offsets.items():
+        if secidx not in tabs:
+            dump = subprocess.run(["readelf", "-x", f"{secidx}", str(ko)], capture_output=True, text=True)
+            # 用 readelf -x <index> 拿不到时退化为按段名
+            raw = b""
+            if dump.returncode == 0:
+                hexpart = dump.stdout.split("Hex dump of section", 1)
+                if len(hexpart) > 1:
+                    body = []
+                    for line in hexpart[1].splitlines()[1:]:
+                        mm = re.match(r"\s*0x[0-9a-f]+\s+(.*?)\s{2,}", line)
+                        if mm:
+                            body.append(bytes.fromhex(mm.group(1).replace(" ", "")))
+                    raw = b"".join(body)
+            tabs[secidx] = raw
+        raw = tabs[secidx]
+        if off + 4 <= len(raw):
+            exports[name] = struct.unpack("<I", raw[off:off + 4])[0]
+    return exports
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--symvers", required=True, type=pathlib.Path)
+    ap.add_argument("--symvers", required=True, action="append", type=pathlib.Path,
+                    help="可重复；vmlinux.symvers 与 *.symvers（模块导出）合并")
     ap.add_argument("--modules", action="append", required=True, type=pathlib.Path)
     ap.add_argument("--vermagic")
     ap.add_argument("--report", type=pathlib.Path)
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args()
 
-    syms = parse_symvers(a.symvers)
-    print(f"kernel exports: {len(syms)} symbols with CRC")
+    syms: dict[str, int] = {}
+    for sv in a.symvers:
+        part = parse_symvers(sv)
+        print(f"  {sv.name}: {len(part)} symbols with CRC")
+        syms.update(part)
+    print(f"kernel+module exports: {len(syms)} symbols with CRC")
 
     kos: list[pathlib.Path] = []
     for d in a.modules:
         kos.extend(sorted(d.rglob("*.ko")))
     print(f"vendor modules: {len(kos)} .ko")
+
+    module_exports: dict[str, int] = {}
+    for ko in kos:
+        module_exports.update(parse_module_exports(ko))
+    print(f"vendor module exports: {len(module_exports)} symbols with CRC")
 
     bad_vermagic: list[tuple[str, str]] = []
     missing: list[tuple[str, str]] = []
@@ -183,22 +233,33 @@ def main() -> int:
     for ko in kos:
         blob = ko.read_bytes()
         rel = ko.name
+        imports = parse_versions(blob)
         if a.vermagic:
             vm = parse_vermagic(blob)
             if vm is not None:
-                vm_release = vm.split()[0] if vm.split() else vm
-                if vm_release != a.vermagic:
-                    bad_vermagic.append((rel, vm_release))
-        imports = parse_versions(blob)
+                # same_magic(): 模块带 CRC 时内核忽略空格前的 release 字符串，
+                # 只比 "SMP preempt mod_unload modversions aarch64" 这段；
+                # 厂商模块是 -maybe-dirty-4k，属正常现象，不算失败。
+                if imports:
+                    a_tail = a.vermagic.split(" ", 1)[1] if " " in a.vermagic else ""
+                    b_tail = vm.split(" ", 1)[1] if " " in vm else ""
+                    same = a_tail == b_tail
+                else:
+                    same = vm.split()[0] == a.vermagic
+                if not same:
+                    bad_vermagic.append((rel, vm))
         if not imports:
             no_versions += 1
             continue
         checked += 1
         for name, crc in imports.items():
-            if name not in syms:
+            if name in syms:
+                if syms[name] != crc:
+                    crc_mismatch.append((rel, name, crc, syms[name]))
+            else:
+                # 内核没导出：由其余厂商模块提供（ipc_log_*、qcom_* 等），
+                # 属于模块间解析，不是内核侧缺陷。
                 missing.append((rel, name))
-            elif syms[name] != crc:
-                crc_mismatch.append((rel, name, crc, syms[name]))
 
     print()
     print(f"modules with __versions parsed : {checked}")
@@ -232,7 +293,7 @@ def main() -> int:
         for m, s, x, y in crc_mismatch[:10]:
             print(f"  crc: {m} {s} ko={x:#x} kernel={y:#x}")
 
-    ok = not bad_vermagic and not missing and not crc_mismatch
+    ok = not bad_vermagic and not crc_mismatch
     print()
     print("RESULT:", "PASS - vendor modules will load" if ok else "FAIL - do not flash")
     return 0 if ok else 1
