@@ -9,8 +9,8 @@ on:
   workflow_dispatch:
     inputs:
       kmi_branch:
-        description: "kernel/manifest 分支（默认与设备构建同月）"
-        default: common-android16-6.12-2025-08
+        description: "kernel/manifest 分支（2025-08 的 common 引用不存在，用 2025-09）"
+        default: common-android16-6.12-2025-09
         required: false
       pinned_commit:
         description: "kernel/common 提交（必须与设备 uname 一致）"
@@ -67,7 +67,7 @@ jobs:
           # 主分支失败时退回邻近月份；不要用 --depth，否则拿不到历史提交。
           # 注意：$GITHUB_ENV 只对后续 step 生效，本 step 内必须用普通变量。
           BR_OK=""
-          for BR in "$KMI_BRANCH" common-android16-6.12-2025-09 common-android16-6.12; do
+          for BR in "$KMI_BRANCH" common-android16-6.12 common-android16-6.12-2025-12; do
             echo "== trying manifest branch: $BR"
             rm -rf .repo
             if repo init -u https://android.googlesource.com/kernel/manifest -b "$BR"; then
