@@ -64,18 +64,23 @@ jobs:
           set -euo pipefail
           mkdir -p "$SRC"
           cd "$SRC"
-          # 主分支失败时退回邻近月份；不要用 --depth，否则拿不到历史提交
+          # 主分支失败时退回邻近月份；不要用 --depth，否则拿不到历史提交。
+          # 注意：$GITHUB_ENV 只对后续 step 生效，本 step 内必须用普通变量。
+          BR_OK=""
           for BR in "$KMI_BRANCH" common-android16-6.12-2025-09 common-android16-6.12; do
             echo "== trying manifest branch: $BR"
             rm -rf .repo
             if repo init -u https://android.googlesource.com/kernel/manifest -b "$BR"; then
-              echo "REPO_BRANCH=$BR" >> "$GITHUB_ENV"
+              BR_OK="$BR"
               break
             fi
           done
-          test -n "${REPO_BRANCH:-}" || { echo "no usable manifest branch"; exit 1; }
+          if [ -z "$BR_OK" ]; then echo "no usable manifest branch"; exit 1; fi
+          echo "REPO_BRANCH=$BR_OK" >> "$GITHUB_ENV"
+          df -h "$SRC"
           repo sync -c -j"$(nproc)" --no-tags --force-sync --no-clone-bundle --retry-fetches=5
           du -sh "$SRC"
+          df -h "$SRC"
 
       - name: 切到设备同源提交
         run: |
