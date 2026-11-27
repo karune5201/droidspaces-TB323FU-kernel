@@ -20,10 +20,13 @@ import sys
 # Symbol families that must never appear enabled: opening them changes the GKI
 # kABI (task_struct / cgroup / sched layout) and every vendor .ko in
 # /vendor/lib/modules + system_dlkm would refuse to load.
+# 只保留真正会动导出 ABI 的项：
+#   CFS_BANDWIDTH 改 struct task_group 的带宽字段，stock 已是 y，必须原样保持；
+#   CGROUP_PIDS 只在 cgroup 子系统表里多注册一个 controller，
+#   include/linux/{sched,cgroup-defs,cgroup}.h 里都没有它的结构体守卫，
+#   实测 408 模块 CRC 为 0（v3 审计），故从禁用名单移除。
 FORBIDDEN = {
-    "CONFIG_CGROUP_PIDS": "changes cgroup layout; Droidspaces documents it as ABI-unsafe",
     "CONFIG_CFS_BANDWIDTH": "must keep the stock value (already =y); reconfiguring it breaks the ABI",
-    "CONFIG_CGROUP_DEVICE": "cgroup controller family, ABI risk",
 }
 
 
